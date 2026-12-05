@@ -391,7 +391,7 @@ function flowMeters(names) {
         lo = Math.min(...values),
         hi = Math.max(...values);
       const point = (k) => [
-        3 + ((w - 6) * k) / (values.length - 1),
+        3 + ((w - 6) * k) / Math.max(1, values.length - 1),
         hi === lo ? h / 2 : 4 + ((h - 8) * (hi - values[k])) / (hi - lo),
       ];
       ctx.beginPath();
@@ -421,11 +421,184 @@ function flowMeters(names) {
     draw();
   };
 }
-function showMetrics(m) {
+function hydraulicLab(net, lab) {
+  const pipeSelect = byId("labpipe"),
+    sensorSelect = byId("labsensor");
+  const canvas = byId("labmap");
+  for (const site of lab.sites) pipeSelect.add(new Option(site.id, site.id));
+  lab.sensors.forEach((name, index) =>
+    sensorSelect.add(new Option(name, index)),
+  );
+  const points = Object.values(net.xy);
+  const xs = points.map((p) => p[0]),
+    ys = points.map((p) => p[1]);
+  const bounds = [
+    Math.min(...xs),
+    Math.max(...xs),
+    Math.min(...ys),
+    Math.max(...ys),
+  ];
+  const sitesById = new Map(lab.sites.map((site) => [site.id, site]));
+  let sealed = false,
+    markers = [];
+  function drawMap(pipe, drops, selected) {
+    const { ctx, w, h } = setupCanvas(canvas);
+    if (!w || !h) return;
+    const [xmin, xmax, ymin, ymax] = bounds;
+    const scale = Math.min((w - 38) / (xmax - xmin), (h - 50) / (ymax - ymin));
+    const xy = (id) => {
+      const [x, y] = net.xy[id];
+      return [
+        w / 2 + (x - (xmin + xmax) / 2) * scale,
+        h / 2 - (y - (ymin + ymax) / 2) * scale,
+      ];
+    };
+    for (const [, a, b] of net.pipes) {
+      ctx.beginPath();
+      ctx.moveTo(...xy(a));
+      ctx.lineTo(...xy(b));
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "#547b86";
+      ctx.stroke();
+    }
+    markers = lab.sensors.map((id, index) => {
+      const [x, y] = xy(id),
+        drop = drops[index];
+      const color =
+        drop >= 1
+          ? "#dc5284"
+          : drop >= 0.25
+            ? "#ed7953"
+            : drop >= 0.05
+              ? "#dfab6a"
+              : "#61bcb2";
+      const radius = 3 + Math.min(7, Math.sqrt(Math.max(0, drop)) * 5);
+      ctx.beginPath();
+      ctx.arc(x, y, radius + 4, 0, Math.PI * 2);
+      ctx.fillStyle = color + "35";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      if (index === selected) {
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      return [x, y];
+    });
+    const a = xy(pipe[1]),
+      b = xy(pipe[2]),
+      x = (a[0] + b[0]) / 2,
+      y = (a[1] + b[1]) / 2;
+    ctx.beginPath();
+    ctx.moveTo(...a);
+    ctx.lineTo(...b);
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 10, 0, Math.PI * 2);
+    ctx.strokeStyle = "#fcebc9";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.font = "600 12px monospace";
+    const text = pipe[0] + " · " + (sealed ? "sealed" : "opening"),
+      width = ctx.measureText(text).width + 12;
+    const left = Math.min(Math.max(3, x + 12), w - width - 3),
+      top = Math.max(3, y - 27);
+    ctx.fillStyle = "#0d222c";
+    ctx.fillRect(left, top, width, 20);
+    ctx.fillStyle = "#fff1c8";
+    ctx.fillText(text, left + 6, top + 14);
+  }
+  function render(selectStrongest = false) {
+    const site = sitesById.get(pipeSelect.value),
+      diameter = sealed ? 0 : Number(byId("aperture").value);
+    const control = site.runs[0],
+      run = site.runs.find((r) => r.diameter === diameter);
+    const drops = control.pressure.map((p, i) => p - run.pressure[i]);
+    const order = drops.map((v, i) => i).sort((a, b) => drops[b] - drops[a]);
+    if (selectStrongest) sensorSelect.value = String(order[0]);
+    const i = Number(sensorSelect.value);
+    metric("labflow", run.litresPerMinute.toFixed(1), "L/min");
+    metric("labvolume", fmt.format(run.litresPerMinute * 60), "L");
+    metric("labdrop", drops[order[0]].toFixed(3), "m");
+    metric(
+      "labaffected",
+      drops.filter((d) => d >= 0.05).length,
+      "/ " + drops.length,
+    );
+    writing("labbase", control.pressure[i].toFixed(3) + " m");
+    writing("labnow", run.pressure[i].toFixed(3) + " m");
+    writing(
+      "labstate",
+      site.id + " · " + (sealed ? "sealed" : diameter + " mm opening"),
+    );
+    writing("seal", sealed ? "Reopen leak" : "Seal opening");
+    byId("labtop").replaceChildren();
+    if (sealed) writing("labtop", "All sensors match their sealed reference.");
+    else
+      for (const index of order.slice(0, 4)) {
+        const row = document.createElement("div");
+        row.className = "deltarow";
+        const track = document.createElement("span");
+        track.className = "track";
+        const fill = document.createElement("i");
+        fill.style.width =
+          (100 * Math.max(0, drops[index])) / (drops[order[0]] || 1) + "%";
+        track.append(fill);
+        row.append(lab.sensors[index], track, drops[index].toFixed(3) + " m");
+        byId("labtop").append(row);
+      }
+    const pipe = net.pipes.find((p) => p[0] === site.id);
+    drawMap(pipe, drops, i);
+  }
+  pipeSelect.onchange = () => {
+    sealed = false;
+    render(true);
+  };
+  byId("aperture").onchange = () => {
+    sealed = false;
+    render(true);
+  };
+  byId("seal").onclick = () => {
+    sealed = !sealed;
+    render();
+  };
+  sensorSelect.onchange = () => render();
+  canvas.onclick = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    let best = 15,
+      picked = -1;
+    markers.forEach(([x, y], i) => {
+      const d = Math.hypot(x - e.clientX + rect.left, y - e.clientY + rect.top);
+      if (d < best) {
+        best = d;
+        picked = i;
+      }
+    });
+    if (picked !== -1) {
+      sensorSelect.value = String(picked);
+      render();
+    }
+  };
+  new ResizeObserver(() => {
+    if (!byId("lab").hidden) render();
+  }).observe(canvas);
+  render(true);
+}
+
+function showMetrics(m, budget, method) {
+  byId("metrics").replaceChildren();
+  const scores = m.budgets[budget];
+  const paired = scores[method];
   const labels = [
-    ["Nearest sensor", m.baseline],
-    ["Multiple sensors", m.multi],
-    ["Extra reading", m.extra],
+    ["Nearest sensor", scores.baseline.before],
+    ["Nearest + reading", scores.baseline.after],
+    ["Multiple sensors", scores.rank.before],
+    ["Multi + reading", scores.rank.after],
   ];
   for (const [label, value] of labels) {
     const row = document.createElement("div");
@@ -446,17 +619,45 @@ function showMetrics(m) {
   const note = document.createElement("p");
   note.className = "note";
   note.textContent =
-    "Daily snapshots with a recorded leak inside the 2 km inspection budget.";
+    "Days with at least one recorded pipe inside " +
+    fmt.format(budget) +
+    " m. For the selected method, the extra reading turned " +
+    paired.gained +
+    " misses into hits and " +
+    paired.lost +
+    " hits into misses.";
   byId("metrics").append(note);
 }
 async function start() {
-  const [net, geo, cases, metrics] = await Promise.all(
-    ["network", "cartography", "cases", "results"].map(loadData),
+  const [net, geo, cases, metrics, daily, lab] = await Promise.all(
+    ["network", "cartography", "cases", "results", "evaluation", "lab"].map(
+      loadData,
+    ),
   );
   const draw = networkMap(net, geo),
     updateFlow = flowMeters(net.flowNames),
     visible = visibleSensors(net);
-  showMetrics(metrics);
+  hydraulicLab(net, lab);
+  let blindCase = null,
+    brief = "";
+  const activeCase = () => blindCase || cases[Number(byId("cases").value)];
+  function view() {
+    const inLab = location.hash === "#lab";
+    byId("lab").hidden = !inLab;
+    byId("investigation").hidden = inLab;
+    for (const [id, on] of [
+      ["lab-tab", inLab],
+      ["invest-tab", !inLab],
+    ]) {
+      if (on) byId(id).setAttribute("aria-current", "page");
+      else byId(id).removeAttribute("aria-current");
+    }
+    if (inLab) stop();
+    if (location.hash === "#lab" || location.hash === "#investigation")
+      window.scrollTo(0, 0);
+    else if (["#network", "#telemetry", "#benchmark"].includes(location.hash))
+      document.querySelector(location.hash).scrollIntoView();
+  }
   let timer = null,
     measured = false,
     revealed = false;
@@ -476,6 +677,10 @@ async function start() {
       ),
     ),
   );
+  const randomOption = new Option("Blind snapshot", "blind");
+  randomOption.disabled = true;
+  randomOption.hidden = true;
+  byId("cases").add(randomOption);
   byId("cases").value = String(cases.length - 1);
   metric(
     "network-km",
@@ -484,15 +689,26 @@ async function start() {
   );
   writing("assetcount", net.pipes.length + " pipes");
   function render() {
-    const c = cases[Number(byId("cases").value)],
+    const c = activeCase(),
       t = Number(byId("time").value),
       f = c.frames[t];
     const first = investigate(net, f, visible),
       extra = first.next;
     const indices = measured && extra !== null ? [...visible, extra] : visible;
     const current = indices === visible ? first : investigate(net, f, indices);
-    const list = shortlist(net, current.rank),
-      before = shortlist(net, first.rank);
+    const method = byId("method").value,
+      budget = Number(byId("budget").value);
+    const list = shortlist(net, current[method], budget),
+      before = shortlist(net, first[method], budget);
+    showMetrics(metrics, budget, method);
+    byId("play").disabled = !!blindCase;
+    byId("time").disabled = !!blindCase;
+    writing(
+      "blindstate",
+      blindCase
+        ? "Blind snapshot · " + (revealed ? f.time.slice(0, 10) : "date hidden")
+        : "",
+    );
     metric("sensors", indices.length, "/ " + net.sensors.length);
     metric("search-km", fmt.format(list.length), "m");
     metric("pipe-count", list.pipes.length, "/ " + net.pipes.length);
@@ -582,6 +798,34 @@ async function start() {
       "reveal",
       revealed ? "Hide recorded leaks" : "Reveal recorded leaks",
     );
+    const pipeLines = list.pipes.map(
+      ([id, a, b, length]) =>
+        id +
+        " | " +
+        a +
+        " to " +
+        b +
+        " | " +
+        length +
+        " m | diameter " +
+        geo.diameters[id] +
+        " mm",
+    );
+    brief = [
+      "PipeTrace inspection brief",
+      "Simulated L-Town benchmark",
+      "Snapshot: " + (blindCase && !revealed ? "blind snapshot" : f.time),
+      "Method: " + byId("method").selectedOptions[0].text,
+      "Budget: " + budget + " m, shortlisted: " + list.length.toFixed(1) + " m",
+      "Sensors used: " + indices.length + " of " + net.sensors.length,
+      byId("evidence").textContent,
+      byId("advice").textContent,
+      "",
+      "Ranked candidate pipes",
+      ...pipeLines,
+      "",
+      revealed ? byId("answer").textContent : "Recorded locations withheld.",
+    ].join("\n");
     updateFlow(c.frames, t);
     draw({
       list: list.pipes,
@@ -623,7 +867,31 @@ async function start() {
     byId("play").setAttribute("aria-label", "Pause replay");
     timer = setInterval(step, 1100);
   };
+  byId("method").onchange = byId("budget").onchange = () => {
+    stop();
+    render();
+  };
+  byId("export").onclick = () => {
+    const url = URL.createObjectURL(
+      new Blob([brief], { type: "text/plain;charset=utf-8" }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "pipetrace-inspection.txt";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+  byId("blind").onclick = () => {
+    stop();
+    const f = daily[Math.floor(Math.random() * daily.length)];
+    blindCase = { frames: [f], answers: [f.answer] };
+    byId("cases").value = "blind";
+    byId("time").max = 0;
+    byId("time").value = 0;
+    reset();
+  };
   byId("cases").onchange = () => {
+    blindCase = null;
     stop();
     byId("time").value = 0;
     byId("time").max = cases[+byId("cases").value].frames.length - 1;
@@ -647,6 +915,8 @@ async function start() {
     revealed = !revealed;
     render();
   };
+  window.addEventListener("hashchange", view);
+  view();
   render();
 }
 start().catch((error) => {

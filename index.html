@@ -711,6 +711,161 @@
           font-size: 10px;
         }
       }
+
+      .modebar {
+        display: flex;
+        gap: 6px;
+        margin: 0 0 18px;
+        flex-wrap: wrap;
+      }
+      .modebar a {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 5px;
+        color: #38565f;
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 600;
+        border: 1px solid #bfcecc;
+      }
+      .modebar a[aria-current="page"] {
+        background: #123b43;
+        color: white;
+        border-color: #123b43;
+      }
+      .plan {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px 18px;
+        background: #fff;
+        border: 1px solid var(--edge);
+        border-radius: 7px;
+        padding: 10px 15px;
+        margin: 0 0 14px;
+      }
+      .plan label,
+      .labctrl label {
+        font-size: 12px;
+        color: var(--muted);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .plan select {
+        font-size: 12px;
+        padding: 6px 9px;
+      }
+      .plan button {
+        margin-left: auto;
+      }
+      .plan .blindstate {
+        color: var(--teal);
+        font: 11px var(--mono);
+      }
+      .labintro {
+        max-width: 660px;
+        line-height: 1.55;
+        color: var(--muted);
+        margin: 8px 0 0;
+      }
+      .labctrl {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: 14px;
+        margin-bottom: 16px;
+        padding: 14px 17px;
+      }
+      .labctrl label {
+        align-items: start;
+        flex-direction: column;
+      }
+      .labctrl button {
+        padding: 10px 16px;
+      }
+      .labctrl small {
+        margin-left: auto;
+        color: var(--muted);
+      }
+      .labcanvas {
+        background: #152e37;
+        width: 100%;
+        height: clamp(320px, 31vw, 450px);
+        display: block;
+        cursor: crosshair;
+        touch-action: manipulation;
+      }
+      .labstats {
+        margin-bottom: 16px;
+      }
+      .labread {
+        padding: 16px;
+      }
+      .labread select {
+        width: 100%;
+        margin-top: 6px;
+      }
+      .deltarow {
+        display: grid;
+        grid-template-columns: 54px minmax(35px, 1fr) 67px;
+        gap: 10px;
+        align-items: center;
+        margin: 10px 0;
+        font: 12px var(--mono);
+      }
+      .deltarow i {
+        background: #d28849;
+      }
+      .labread .row {
+        border-bottom: 1px solid var(--edge);
+        padding: 8px 0;
+      }
+      .labread h3 {
+        margin: 15px 0 8px;
+      }
+      .labread p {
+        margin-top: 8px;
+      }
+      .export {
+        margin-top: 10px;
+      }
+      #lab .legend {
+        border-bottom: 0;
+      }
+      .keyline {
+        display: inline-block;
+        width: 22px;
+        height: 3px;
+      }
+      .sectionhead {
+        flex-wrap: wrap;
+      }
+      .labinfo {
+        margin: 12px 0 20px;
+      }
+      @media (max-width: 600px) {
+        .plan {
+          gap: 8px;
+        }
+        .plan button {
+          margin-left: 0;
+        }
+        .labctrl small {
+          margin-left: 0;
+        }
+        .labcanvas {
+          height: 315px;
+        }
+        .modebar a {
+          font-size: 12px;
+        }
+        .plan select {
+          max-width: 150px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -739,143 +894,273 @@
     </header>
     <main class="wrap">
       <div hidden id="problem" role="alert"></div>
-      <div class="mast">
-        <div>
-          <div class="crumb">L-Town / Water distribution</div>
-          <h1>Leak investigation</h1>
-        </div>
-        <label class="case"
-          >Replay date
-          <select id="cases" aria-label="Replay date"></select
-        ></label>
-      </div>
-      <div class="stats">
-        <div class="stat">
-          <span class="caption">Network length</span
-          ><span class="num" id="network-km">—</span>
-        </div>
-        <div class="stat">
-          <span class="caption">Pressure sensors in use</span
-          ><span class="num" id="sensors">—</span>
-        </div>
-        <div class="stat">
-          <span class="caption">Inspection length</span
-          ><span class="num" id="search-km">—</span>
-        </div>
-        <div class="stat">
-          <span class="caption">Candidate pipes</span
-          ><span class="num" id="pipe-count">—</span>
-        </div>
-      </div>
-      <div class="workspace">
-        <section id="network" class="panel">
-          <div class="phead">
-            <h2>Distribution map</h2>
-            <form class="lookup" id="lookup">
-              <input
-                id="query"
-                aria-label="Pipe or sensor ID"
-                placeholder="Pipe or sensor ID"
-                autocomplete="off"
-              /><button type="submit">Find</button>
-            </form>
-            <span class="tag" id="assetcount">L-TOWN</span>
+      <nav class="modebar" aria-label="Investigation tools">
+        <a href="#investigation" id="invest-tab">Leak investigation</a
+        ><a href="#lab" id="lab-tab">Hydraulic lab</a>
+      </nav>
+      <div id="investigation">
+        <div class="mast">
+          <div>
+            <div class="crumb">L-Town / Water distribution</div>
+            <h1>Leak investigation</h1>
           </div>
-          <div class="stage">
-            <canvas
-              id="map"
-              tabindex="0"
-              aria-label="L-Town distribution map. Click a pipe or sensor to inspect it. Arrow keys pan, plus and minus zoom, Home fits the network."
-            ></canvas
-            ><span class="overlay">Network topology</span>
-            <div class="zoom">
-              <button id="plus" aria-label="Zoom in">+</button
-              ><button id="minus" aria-label="Zoom out">−</button
-              ><button id="fit" title="Fit network" aria-label="Fit network">
-                ⊡
+          <label class="case"
+            >Replay date
+            <select id="cases" aria-label="Replay date"></select
+          ></label>
+        </div>
+        <div class="stats">
+          <div class="stat">
+            <span class="caption">Network length</span
+            ><span class="num" id="network-km">—</span>
+          </div>
+          <div class="stat">
+            <span class="caption">Pressure sensors in use</span
+            ><span class="num" id="sensors">—</span>
+          </div>
+          <div class="stat">
+            <span class="caption">Inspection length</span
+            ><span class="num" id="search-km">—</span>
+          </div>
+          <div class="stat">
+            <span class="caption">Candidate pipes</span
+            ><span class="num" id="pipe-count">—</span>
+          </div>
+        </div>
+        <div class="plan">
+          <label
+            >Inspection budget
+            <select id="budget">
+              <option value="250">250 m</option>
+              <option value="500">500 m</option>
+              <option value="1000">1 km</option>
+              <option value="2000" selected>2 km</option>
+              <option value="4000">4 km</option>
+            </select></label
+          >
+          <label
+            >Ranking method
+            <select id="method">
+              <option value="rank">Multiple sensors</option>
+              <option value="baseline">Nearest sensor</option>
+            </select></label
+          >
+          <button class="btn" id="blind">Draw a blind case</button
+          ><span class="blindstate" id="blindstate" aria-live="polite"></span>
+        </div>
+        <div class="workspace">
+          <section id="network" class="panel">
+            <div class="phead">
+              <h2>Distribution map</h2>
+              <form class="lookup" id="lookup">
+                <input
+                  id="query"
+                  aria-label="Pipe or sensor ID"
+                  placeholder="Pipe or sensor ID"
+                  autocomplete="off"
+                /><button type="submit">Find</button>
+              </form>
+              <span class="tag" id="assetcount">L-TOWN</span>
+            </div>
+            <div class="stage">
+              <canvas
+                id="map"
+                tabindex="0"
+                aria-label="L-Town distribution map. Click a pipe or sensor to inspect it. Arrow keys pan, plus and minus zoom, Home fits the network."
+              ></canvas
+              ><span class="overlay">Network topology</span>
+              <div class="zoom">
+                <button id="plus" aria-label="Zoom in">+</button
+                ><button id="minus" aria-label="Zoom out">−</button
+                ><button id="fit" title="Fit network" aria-label="Fit network">
+                  ⊡
+                </button>
+              </div>
+              <div class="inspect" id="inspect" hidden>
+                <span id="asset"></span
+                ><button id="close" aria-label="Close asset details">×</button>
+              </div>
+            </div>
+            <div class="legend">
+              <span><i class="sw"></i> Inspection</span
+              ><span><i class="dot"></i> Sensor</span
+              ><span><i class="sw record"></i> Recorded leak</span
+              ><label
+                ><input id="terrain" type="checkbox" checked /> Elevation
+                contours</label
+              >
+            </div>
+            <div class="timeline">
+              <div class="timehead">
+                <h3>Sensor replay</h3>
+                <output class="clock" id="clock"></output>
+              </div>
+              <div class="controls">
+                <button class="square" id="play" aria-label="Play replay">
+                  ▶</button
+                ><input
+                  id="time"
+                  type="range"
+                  min="0"
+                  max="12"
+                  value="0"
+                  aria-label="Replay frame"
+                /><small>5 min / step</small
+                ><button
+                  class="square"
+                  id="step"
+                  aria-label="Next five minutes"
+                >
+                  +5′
+                </button>
+              </div>
+            </div>
+          </section>
+          <aside class="panel right">
+            <div class="phead"><h2>Inspection desk</h2></div>
+            <div class="section">
+              <div class="signal">
+                <i></i><span id="status">Reading sensors</span>
+              </div>
+              <div class="reading" id="pressure">—</div>
+              <p class="note" id="evidence"></p>
+              <div id="balances" aria-label="Largest pressure deficits"></div>
+              <button id="export" class="btn export">
+                Download inspection brief
+              </button>
+              <details>
+                <summary>Candidate pipe IDs</summary>
+                <p id="ids"></p>
+              </details>
+            </div>
+            <div class="section">
+              <h3>Field measurement</h3>
+              <p class="note" id="advice"></p>
+              <button id="measure" class="btn primary">
+                Take extra reading
               </button>
             </div>
-            <div class="inspect" id="inspect" hidden>
-              <span id="asset"></span
-              ><button id="close" aria-label="Close asset details">×</button>
+            <div class="section">
+              <h3>Recorded leaks</h3>
+              <p class="note">
+                Compare this shortlist with the benchmark record.
+              </p>
+              <button id="reveal" class="btn">Reveal recorded leaks</button>
+              <div id="answer" class="note result" aria-live="polite"></div>
             </div>
-          </div>
-          <div class="legend">
-            <span><i class="sw"></i> Inspection</span
-            ><span><i class="dot"></i> Sensor</span
-            ><span><i class="sw record"></i> Recorded leak</span
-            ><label
-              ><input id="terrain" type="checkbox" checked /> Elevation
-              contours</label
-            >
-          </div>
-          <div class="timeline">
-            <div class="timehead">
-              <h3>Sensor replay</h3>
-              <output class="clock" id="clock"></output>
+          </aside>
+        </div>
+        <div class="telemetry">
+          <section class="panel" id="telemetry">
+            <div class="sectionhead">
+              <h2>Flow telemetry</h2>
+              <span class="caption">Recorded flow · m³/h</span>
             </div>
-            <div class="controls">
-              <button class="square" id="play" aria-label="Play replay">
-                ▶</button
-              ><input
-                id="time"
-                type="range"
-                min="0"
-                max="12"
-                value="0"
-                aria-label="Replay frame"
-              /><small>5 min / step</small
-              ><button class="square" id="step" aria-label="Next five minutes">
-                +5′
-              </button>
+            <div class="flows" id="flows"></div>
+          </section>
+          <section class="panel" id="benchmark">
+            <div class="sectionhead">
+              <h2>Benchmark results</h2>
+              <span class="tag">2019</span>
             </div>
-          </div>
-        </section>
-        <aside class="panel right">
-          <div class="phead"><h2>Inspection desk</h2></div>
-          <div class="section">
-            <div class="signal">
-              <i></i><span id="status">Reading sensors</span>
-            </div>
-            <div class="reading" id="pressure">—</div>
-            <p class="note" id="evidence"></p>
-            <div id="balances" aria-label="Largest pressure deficits"></div>
-            <details>
-              <summary>Candidate pipe IDs</summary>
-              <p id="ids"></p>
-            </details>
-          </div>
-          <div class="section">
-            <h3>Field measurement</h3>
-            <p class="note" id="advice"></p>
-            <button id="measure" class="btn primary">Take extra reading</button>
-          </div>
-          <div class="section">
-            <h3>Recorded leaks</h3>
-            <p class="note">
-              Compare this shortlist with the benchmark record.
+            <div id="metrics" class="bars"></div>
+          </section>
+        </div>
+      </div>
+      <section id="lab" hidden aria-labelledby="lab-title">
+        <div class="mast">
+          <div>
+            <div class="crumb">L-Town / Hydraulic model</div>
+            <h1 id="lab-title">Hydraulic lab</h1>
+            <p class="labintro">
+              Open a leak in a modeled pipe, observe the response at 33 pressure
+              sensors, then seal it to compare with the same network at zero
+              outflow.
             </p>
-            <button id="reveal" class="btn">Reveal recorded leaks</button>
-            <div id="answer" class="note result" aria-live="polite"></div>
           </div>
-        </aside>
-      </div>
-      <div class="telemetry">
-        <section class="panel" id="telemetry">
-          <div class="sectionhead">
-            <h2>Flow telemetry</h2>
-            <span class="caption">Recorded flow · m³/h</span>
+        </div>
+        <div class="panel labctrl">
+          <label>Test pipe<select id="labpipe"></select></label
+          ><label
+            >Opening diameter<select id="aperture">
+              <option value="5">5 mm</option>
+              <option value="15" selected>15 mm</option>
+              <option value="30">30 mm</option>
+            </select></label
+          >
+          <button id="seal" class="btn primary">Seal opening</button
+          ><small>EPANET 2.2 · precomputed steady states</small>
+        </div>
+        <div class="stats labstats">
+          <div class="stat">
+            <span class="caption">Simulated discharge</span
+            ><span class="num" id="labflow"></span>
           </div>
-          <div class="flows" id="flows"></div>
-        </section>
-        <section class="panel" id="benchmark">
-          <div class="sectionhead">
-            <h2>Benchmark results</h2>
-            <span class="tag">2019</span>
+          <div class="stat">
+            <span class="caption">Volume over 1 h at this rate</span
+            ><span class="num" id="labvolume"></span>
           </div>
-          <div id="metrics" class="bars"></div>
-        </section>
-      </div>
+          <div class="stat">
+            <span class="caption">Largest sensor drop</span
+            ><span class="num" id="labdrop"></span>
+          </div>
+          <div class="stat">
+            <span class="caption">Sensors dropping ≥ 0.05 m</span
+            ><span class="num" id="labaffected"></span>
+          </div>
+        </div>
+        <div class="workspace">
+          <section class="panel">
+            <div class="phead">
+              <h2>Pressure response</h2>
+              <span class="tag" id="labstate"></span>
+            </div>
+            <canvas
+              class="labcanvas"
+              id="labmap"
+              aria-label="Pressure change across 33 sensors. Use the sensor selector for keyboard access."
+            ></canvas>
+            <div class="legend">
+              <span
+                ><i class="dot" style="background: #61bcb2"></i>Below 0.05
+                m</span
+              ><span
+                ><i class="dot" style="background: #dfab6a"></i>0.05–0.25
+                m</span
+              ><span
+                ><i class="dot" style="background: #ed7953"></i>0.25–1 m</span
+              ><span
+                ><i class="dot" style="background: #dc5284"></i>1 m or
+                more</span
+              >
+            </div>
+          </section>
+          <section class="panel">
+            <div class="phead"><h2>Sensor response</h2></div>
+            <div class="labread">
+              <label for="labsensor">Pressure sensor</label
+              ><select id="labsensor"></select>
+              <div class="row">
+                <span>Sealed reference</span><output id="labbase"></output>
+              </div>
+              <div class="row">
+                <span>Selected scenario</span><output id="labnow"></output>
+              </div>
+              <h3>Largest pressure drops</h3>
+              <div id="labtop"></div>
+              <p class="note">
+                Select a sensor on the map to read its modeled pressure.
+              </p>
+            </div>
+          </section>
+        </div>
+        <p class="labinfo note">
+          Eight test sites, three opening sizes and one sealed reference per
+          site. All runs use the nominal network at the initial demand and tank
+          settings. The one-hour volume assumes the selected outflow stays
+          constant.
+        </p>
+      </section>
       <footer>
         <span>L-Town · Historical sensor replay</span
         ><a href="https://doi.org/10.5281/zenodo.4017659"
