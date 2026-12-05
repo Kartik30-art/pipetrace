@@ -20,3 +20,6 @@ Install numpy, pandas and scipy for optional data preparation. From the reposito
 
 ## Attribution
 Derived data: Vrachimis and colleagues, *Dataset of BattLeDIM: Battle of the Leakage Detection and Isolation Methods*, [Zenodo](https://doi.org/10.5281/zenodo.4017659), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Transformations include topology extraction, shortest paths, downsampling and historical pressure profiles. This initial implementation was created with ChatGPT/Codex.
+
+### Reading the distribution map
+Drag to pan, zoom with the plus/minus controls, and select a pipe to inspect its nominal length and diameter. Teal points are pressure sensors; the outlined measurement point is the suggested field check. The faint contours interpolate elevations between modeled junctions. Reservoir and tank labels use nominal model IDs. The flow traces cover the selected replay hour; their dots mark the current frame. Only measurements available at the selected time feed the ranking. To regenerate the map layer, install contourpy alongside the preparation dependencies and run `python tools/cartography.py raw/L-TOWN.inp`.

@@ -1,8 +1,888 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PipeTrace · Network investigations</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#ecf1ef;color:#15352d;font:16px/1.5 system-ui,sans-serif}header{background:#10382f;color:white;padding:16px 5vw;font-size:23px;font-weight:750}header small{font-size:13px;font-weight:450;margin-left:15px;color:#b9d3c7}main{max-width:1240px;margin:auto;padding:28px 4vw}h1{font:600 clamp(28px,4vw,44px)/1.1 Georgia;margin:0 0 12px}h2{font-size:17px;margin:0 0 8px}.grid{display:grid;grid-template-columns:2fr 1fr;gap:16px}section,article{background:#fff;border:1px solid #c9d5cf;border-radius:10px;padding:16px;margin-bottom:12px}button,select{font:inherit;padding:7px 12px;border:1px solid #a7bcb1;border-radius:5px;background:white;color:#15352d;margin:3px;cursor:pointer}button:disabled{opacity:.5;cursor:default}.action{background:#17634e;color:white}canvas{width:100%;height:420px;background:#f3f6f2;border-radius:5px}label{font-weight:600}input{width:100%}output{font-variant-numeric:tabular-nums}p{margin:6px 0 12px}.small,small{font-size:13px}.key{display:flex;gap:12px;flex-wrap:wrap}.key b{margin-right:3px}#summary{font-size:20px;font-weight:650}@media(max-width:800px){.grid{grid-template-columns:1fr}canvas{height:340px}}
-</style><header>PipeTrace <small>Water network investigations</small></header><main><h1>Where should the crew inspect?</h1><p>Replay pressure readings from the simulated L-Town network. Compare the search area with the recorded leaks.</p>
-<section><label>Investigation <select id="cases"></select></label> <output id="clock"></output><input id="time" type="range" min="0" max="12" value="0" aria-label="Replay time"><button id="play">Play replay</button><button id="step">Next 5 minutes</button></section>
-<div class="grid"><section><h2>Network map</h2><canvas id="map" aria-label="Pipe network with shortlisted pipes and pressure sensors"></canvas><div class="key small"><span><b style="color:#ae5214">━</b> Search pipes</span><span><b style="color:#17634e">●</b> Visible sensor</span><span><b style="color:#6140ac">◆</b> Extra reading</span><span><b style="color:#bd2847">━</b> Revealed leak</span></div></section>
-<div><article><h2>Inspection shortlist</h2><div id="summary"></div><p id="evidence"></p><details><summary>Candidate pipe IDs</summary><p id="ids"></p></details></article><article><h2>Next measurement</h2><p id="advice"></p><button class="action" id="measure">Take extra reading</button></article><article><h2>Check the prediction</h2><button id="reveal">Reveal recorded leaks</button><p id="answer" aria-live="polite"></p></article></div></div>
-<section><h2>Flow readings</h2><output id="flows"></output></section><section><h2>Held-out evaluation</h2><p id="metrics">Loading benchmark…</p><small>One snapshot per day at 03:00 during 2019. Same 2 km inspection budget for both methods. Repeated days can contain the same leak.</small></section></main><script type="module" src="app.js"></script></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#102a32" />
+    <title>PipeTrace · L-Town network investigation</title>
+    <style>
+      :root {
+        --ink: #192e36;
+        --muted: #53686e;
+        --edge: #cfd9d8;
+        --teal: #087567;
+        --dark: #112b34;
+        --orange: #b65318;
+        --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-family: Inter, "Segoe UI", Arial, sans-serif;
+        color: var(--ink);
+        background: #eef2f1;
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-size: 14px;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button {
+        touch-action: manipulation;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      canvas:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid #ce762c;
+        outline-offset: 3px;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.58;
+      }
+      a {
+        color: inherit;
+      }
+      button {
+        color: var(--ink);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      header {
+        background: var(--dark);
+        color: #f1f7f5;
+        border-bottom: 3px solid #449e92;
+      }
+      .wrap {
+        width: min(1456px, 100%);
+        margin: auto;
+        padding: 0 clamp(16px, 3.4vw, 56px);
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        min-height: 62px;
+        gap: 37px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        font-weight: 730;
+        font-size: 23px;
+        letter-spacing: -1.2px;
+      }
+      .brand svg {
+        color: #79e2bd;
+      }
+      .top nav {
+        display: flex;
+        align-self: stretch;
+        gap: 24px;
+      }
+      .top nav a {
+        display: grid;
+        align-items: center;
+        font-size: 13px;
+        color: #bbcdce;
+        text-decoration: none;
+      }
+      .top nav a:hover {
+        color: white;
+      }
+      .source {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font: 11px var(--mono);
+        color: #c5d6d7;
+      }
+      .source i {
+        width: 7px;
+        height: 7px;
+        border: 1px solid #88d5bd;
+        transform: rotate(45deg);
+      }
+      main {
+        padding-top: 26px !important;
+        padding-bottom: 42px !important;
+      }
+      .mast {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 21px;
+      }
+      .crumb {
+        color: var(--teal);
+        font: 650 11px var(--mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      .mast h1 {
+        margin: 8px 0 0;
+        font-size: clamp(28px, 3vw, 43px);
+        line-height: 1.06;
+        font-weight: 650;
+        letter-spacing: -1.8px;
+      }
+      .case {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      select {
+        max-width: 100%;
+        border: 1px solid #b7c7c7;
+        border-radius: 5px;
+        background: white;
+        padding: 9px 26px 9px 11px;
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        border: 1px solid var(--edge);
+        border-radius: 7px;
+        background: white;
+        margin-bottom: 18px;
+        overflow: hidden;
+      }
+      .stat {
+        padding: 12px 18px 13px;
+        border-left: 1px solid var(--edge);
+      }
+      .stat:first-child {
+        border: 0;
+      }
+      .caption,
+      .field small {
+        display: block;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .num {
+        display: inline-block;
+        font-size: 25px;
+        font-weight: 650;
+        letter-spacing: -1px;
+        margin-top: 3px;
+        font-variant-numeric: tabular-nums;
+      }
+      .num small {
+        font: 12px var(--mono);
+        color: var(--muted);
+        letter-spacing: 0;
+      }
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 2.15fr) minmax(290px, 0.85fr);
+        gap: 16px;
+        align-items: start;
+      }
+      .panel {
+        background: white;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .phead,
+      .sectionhead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 15px 17px;
+      }
+      .phead {
+        border-bottom: 1px solid var(--edge);
+      }
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h2 {
+        font-size: 17px;
+        letter-spacing: -0.45px;
+        font-weight: 650;
+      }
+      h3 {
+        font-size: 14px;
+      }
+      .tag {
+        border: 1px solid #c7d6d1;
+        background: #edf5f1;
+        color: #32675b;
+        font: 10px var(--mono);
+        border-radius: 4px;
+        padding: 4px 7px;
+        white-space: nowrap;
+      }
+      .icon {
+        display: inline-flex;
+        vertical-align: middle;
+        align-items: center;
+        justify-content: center;
+      }
+      .icon svg {
+        width: 17px;
+        height: 17px;
+      }
+      .titleicon {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .stage {
+        position: relative;
+        background: #142d36;
+        color: #e0efed;
+      }
+      .stage canvas {
+        display: block;
+        width: 100%;
+        height: clamp(330px, 31vw, 492px);
+        touch-action: none;
+        cursor: crosshair;
+      }
+      .overlay {
+        position: absolute;
+        left: 12px;
+        top: 12px;
+        background: #0e2631e8;
+        border: 1px solid #4b6168;
+        border-radius: 4px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font: 10px var(--mono);
+        color: #d2e4df;
+        padding: 6px 8px;
+      }
+      .overlay:before {
+        content: "";
+        height: 5px;
+        width: 5px;
+        background: #74c8af;
+      }
+      .zoom {
+        position: absolute;
+        right: 12px;
+        top: 12px;
+        display: grid;
+        overflow: hidden;
+        border: 1px solid #546971;
+        border-radius: 4px;
+      }
+      .zoom button {
+        display: grid;
+        place-items: center;
+        width: 33px;
+        height: 32px;
+        border: 0;
+        background: #102b35;
+        color: #e4efed;
+        font-size: 19px;
+      }
+      .zoom button + button {
+        border-top: 1px solid #46606a;
+      }
+      .zoom button:hover {
+        background: #28525e;
+      }
+      .inspect {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        max-width: calc(100% - 24px);
+        background: #102b35f5;
+        color: white;
+        border: 1px solid #7c979b;
+        border-radius: 4px;
+        padding: 7px 8px;
+        font: 11px var(--mono);
+        line-height: 1.45;
+      }
+      .inspect button {
+        background: transparent;
+        color: white;
+        border: 0;
+        margin-left: 7px;
+      }
+      .legend {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        flex-wrap: wrap;
+        padding: 10px 16px;
+        font-size: 11px;
+        color: #476069;
+        border-bottom: 1px solid var(--edge);
+      }
+      .legend span,
+      .legend label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .legend label {
+        margin-left: auto;
+        cursor: pointer;
+      }
+      .legend input {
+        accent-color: var(--teal);
+        margin: 0;
+      }
+      .sw {
+        width: 15px;
+        height: 3px;
+        background: #dc843c;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        background: #1c9992;
+        border-radius: 50%;
+      }
+      .record {
+        background: #ce3b75;
+      }
+      .timeline {
+        padding: 13px 16px;
+      }
+      .timehead,
+      .row,
+      .split {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .mono,
+      output {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+      .clock {
+        font: 600 14px var(--mono);
+        color: var(--teal);
+      }
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 9px;
+      }
+      .btn,
+      .square {
+        border: 1px solid #b6c8c6;
+        border-radius: 4px;
+        background: white;
+        padding: 7px 10px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .square {
+        min-width: 34px;
+        height: 32px;
+        padding: 4px;
+      }
+      .controls input {
+        width: 100%;
+        min-width: 50px;
+        accent-color: var(--teal);
+      }
+      .controls small {
+        white-space: nowrap;
+        color: var(--muted);
+        font: 10px var(--mono);
+      }
+      .right .section {
+        padding: 14px 17px;
+        border-top: 1px solid var(--edge);
+      }
+      .right .section:first-of-type {
+        border-top: 0;
+      }
+      .right h3 {
+        margin-bottom: 8px;
+      }
+      .note {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+      .signal {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-weight: 600;
+        font-size: 13px;
+        color: #91450f;
+      }
+      .signal i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #d07b39;
+      }
+      .reading {
+        font: 600 25px var(--mono);
+        letter-spacing: -1.5px;
+        margin: 8px 0;
+      }
+      .reading small {
+        font-size: 12px;
+        letter-spacing: 0;
+        color: var(--muted);
+      }
+      .btn.primary {
+        background: #116b61;
+        color: white;
+        border-color: #116b61;
+      }
+      .btn.primary:hover:enabled {
+        background: #0b554d;
+      }
+      .right button {
+        margin-top: 10px;
+      }
+      .telemetry {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr;
+        gap: 16px;
+        margin: 16px 0;
+      }
+      .flows {
+        display: flex;
+        gap: 0;
+        padding: 0 18px 15px;
+      }
+      .meter {
+        flex: 1;
+        border-left: 1px solid var(--edge);
+        padding: 0 12px;
+        min-width: 0;
+      }
+      .meter:first-child {
+        border: 0;
+        padding-left: 0;
+      }
+      .meter strong {
+        font: 600 21px var(--mono);
+        display: block;
+        margin-top: 6px;
+      }
+      .meter small {
+        font: 10px var(--mono);
+        color: var(--muted);
+      }
+      .meter canvas {
+        height: 29px;
+        width: 100%;
+        display: block;
+        margin: 8px 0 2px;
+      }
+      .barrow {
+        display: grid;
+        grid-template-columns: 120px minmax(15px, 1fr) 60px;
+        gap: 8px;
+        font-size: 12px;
+        align-items: center;
+        margin-bottom: 7px;
+      }
+      .track {
+        height: 6px;
+        background: #e1e8e5;
+        border-radius: 3px;
+        overflow: hidden;
+      }
+      .track i {
+        display: block;
+        height: 100%;
+        background: #518e84;
+      }
+      .bars {
+        padding: 0 17px 13px;
+      }
+      .bars p {
+        margin-top: 8px;
+      }
+      details {
+        margin-top: 9px;
+        color: #49636b;
+        font-size: 12px;
+      }
+      summary {
+        cursor: pointer;
+      }
+      details p {
+        font: 11px/1.7 var(--mono);
+        margin-top: 5px;
+      }
+      .result {
+        margin-top: 8px;
+      }
+      footer {
+        border-top: 1px solid var(--edge);
+        padding-top: 12px;
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        font: 11px var(--mono);
+        color: var(--muted);
+      }
+      #problem {
+        padding: 10px;
+        background: #ffeddb;
+        margin-bottom: 10px;
+      }
+      @media (max-width: 900px) {
+        .workspace {
+          grid-template-columns: minmax(0, 1.5fr) minmax(250px, 1fr);
+        }
+        .source {
+          font-size: 10px;
+        }
+        .top {
+          gap: 22px;
+        }
+        .legend {
+          gap: 9px;
+        }
+        .legend label {
+          margin-left: 0;
+        }
+        .stage canvas {
+          height: 395px;
+        }
+      }
+      @media (max-width: 720px) {
+        .top {
+          min-height: 54px;
+          gap: 12px;
+        }
+        .top nav {
+          display: none;
+        }
+        .brand {
+          font-size: 20px;
+        }
+        .source {
+          font-size: 9px;
+        }
+        .mast {
+          align-items: start;
+          flex-direction: column;
+          gap: 14px;
+        }
+        .case {
+          align-self: stretch;
+          justify-content: space-between;
+        }
+        .stats {
+          grid-template-columns: 1fr 1fr;
+        }
+        .stat {
+          padding: 10px 13px;
+        }
+        .stat:nth-child(3) {
+          border-left: 0;
+        }
+        .stat:nth-child(n + 3) {
+          border-top: 1px solid var(--edge);
+        }
+        .num {
+          font-size: 22px;
+        }
+        .workspace,
+        .telemetry {
+          grid-template-columns: 1fr;
+        }
+        .stage canvas {
+          height: 325px;
+        }
+        .controls small {
+          display: none;
+        }
+        .right .section {
+          padding: 14px;
+        }
+        .telemetry {
+          gap: 12px;
+        }
+        .meter {
+          padding: 0 8px;
+        }
+        .meter strong {
+          font-size: 18px;
+        }
+        .barrow {
+          grid-template-columns: 115px minmax(20px, 1fr) 56px;
+        }
+        .crumb {
+          font-size: 10px;
+        }
+        main {
+          padding-top: 18px !important;
+        }
+      }
+
+      .lookup {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-left: auto;
+      }
+      .lookup input {
+        width: 148px;
+        border: 1px solid #bacbcb;
+        border-radius: 4px;
+        padding: 6px 8px;
+        color: var(--ink);
+        font: 12px var(--mono);
+      }
+      .lookup button {
+        background: #edf4f2;
+        border: 1px solid #c6d4d0;
+        border-radius: 4px;
+        font-size: 12px;
+        padding: 6px 8px;
+      }
+      #balances {
+        margin: 12px 0 8px;
+      }
+      .balance {
+        display: grid;
+        grid-template-columns: 40px minmax(25px, 1fr) 66px;
+        align-items: center;
+        gap: 9px;
+        margin: 5px 0;
+        color: var(--muted);
+        font: 11px var(--mono);
+      }
+      .balance .track {
+        height: 4px;
+        background: #f3e6da;
+      }
+      .balance .track i {
+        background: #d38b55;
+      }
+      .balance output {
+        text-align: right;
+      }
+      @media (max-width: 470px) {
+        .lookup input {
+          width: 103px;
+        }
+        .phead {
+          gap: 5px;
+          padding: 12px;
+        }
+        .lookup button {
+          font-size: 11px;
+        }
+        #assetcount {
+          display: none;
+        }
+        .legend {
+          font-size: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <a class="brand" href="#" aria-label="PipeTrace home"
+          ><svg
+            width="31"
+            height="32"
+            viewBox="0 0 32 32"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3"
+          >
+            <path d="M3 24V13l10-6 9 5v9l-8 5-5-3v-6l6-3 5 3" />
+            <path d="m11 4 5-2 13 8v14l-8 5" /></svg
+          >PipeTrace</a
+        >
+        <nav aria-label="Workspace">
+          <a href="#network">Network map</a><a href="#telemetry">Telemetry</a
+          ><a href="#benchmark">Benchmark</a>
+        </nav>
+        <span class="source"><i></i>Simulated network · BattLeDIM</span>
+      </div>
+    </header>
+    <main class="wrap">
+      <div hidden id="problem" role="alert"></div>
+      <div class="mast">
+        <div>
+          <div class="crumb">L-Town / Water distribution</div>
+          <h1>Leak investigation</h1>
+        </div>
+        <label class="case"
+          >Replay date
+          <select id="cases" aria-label="Replay date"></select
+        ></label>
+      </div>
+      <div class="stats">
+        <div class="stat">
+          <span class="caption">Network length</span
+          ><span class="num" id="network-km">—</span>
+        </div>
+        <div class="stat">
+          <span class="caption">Pressure sensors in use</span
+          ><span class="num" id="sensors">—</span>
+        </div>
+        <div class="stat">
+          <span class="caption">Inspection length</span
+          ><span class="num" id="search-km">—</span>
+        </div>
+        <div class="stat">
+          <span class="caption">Candidate pipes</span
+          ><span class="num" id="pipe-count">—</span>
+        </div>
+      </div>
+      <div class="workspace">
+        <section id="network" class="panel">
+          <div class="phead">
+            <h2>Distribution map</h2>
+            <form class="lookup" id="lookup">
+              <input
+                id="query"
+                aria-label="Pipe or sensor ID"
+                placeholder="Pipe or sensor ID"
+                autocomplete="off"
+              /><button type="submit">Find</button>
+            </form>
+            <span class="tag" id="assetcount">L-TOWN</span>
+          </div>
+          <div class="stage">
+            <canvas
+              id="map"
+              tabindex="0"
+              aria-label="L-Town distribution map. Click a pipe or sensor to inspect it. Arrow keys pan, plus and minus zoom, Home fits the network."
+            ></canvas
+            ><span class="overlay">Network topology</span>
+            <div class="zoom">
+              <button id="plus" aria-label="Zoom in">+</button
+              ><button id="minus" aria-label="Zoom out">−</button
+              ><button id="fit" title="Fit network" aria-label="Fit network">
+                ⊡
+              </button>
+            </div>
+            <div class="inspect" id="inspect" hidden>
+              <span id="asset"></span
+              ><button id="close" aria-label="Close asset details">×</button>
+            </div>
+          </div>
+          <div class="legend">
+            <span><i class="sw"></i> Inspection</span
+            ><span><i class="dot"></i> Sensor</span
+            ><span><i class="sw record"></i> Recorded leak</span
+            ><label
+              ><input id="terrain" type="checkbox" checked /> Elevation
+              contours</label
+            >
+          </div>
+          <div class="timeline">
+            <div class="timehead">
+              <h3>Sensor replay</h3>
+              <output class="clock" id="clock"></output>
+            </div>
+            <div class="controls">
+              <button class="square" id="play" aria-label="Play replay">
+                ▶</button
+              ><input
+                id="time"
+                type="range"
+                min="0"
+                max="12"
+                value="0"
+                aria-label="Replay frame"
+              /><small>5 min / step</small
+              ><button class="square" id="step" aria-label="Next five minutes">
+                +5′
+              </button>
+            </div>
+          </div>
+        </section>
+        <aside class="panel right">
+          <div class="phead"><h2>Inspection desk</h2></div>
+          <div class="section">
+            <div class="signal">
+              <i></i><span id="status">Reading sensors</span>
+            </div>
+            <div class="reading" id="pressure">—</div>
+            <p class="note" id="evidence"></p>
+            <div id="balances" aria-label="Largest pressure deficits"></div>
+            <details>
+              <summary>Candidate pipe IDs</summary>
+              <p id="ids"></p>
+            </details>
+          </div>
+          <div class="section">
+            <h3>Field measurement</h3>
+            <p class="note" id="advice"></p>
+            <button id="measure" class="btn primary">Take extra reading</button>
+          </div>
+          <div class="section">
+            <h3>Recorded leaks</h3>
+            <p class="note">
+              Compare this shortlist with the benchmark record.
+            </p>
+            <button id="reveal" class="btn">Reveal recorded leaks</button>
+            <div id="answer" class="note result" aria-live="polite"></div>
+          </div>
+        </aside>
+      </div>
+      <div class="telemetry">
+        <section class="panel" id="telemetry">
+          <div class="sectionhead">
+            <h2>Flow telemetry</h2>
+            <span class="caption">Recorded flow · m³/h</span>
+          </div>
+          <div class="flows" id="flows"></div>
+        </section>
+        <section class="panel" id="benchmark">
+          <div class="sectionhead">
+            <h2>Benchmark results</h2>
+            <span class="tag">2019</span>
+          </div>
+          <div id="metrics" class="bars"></div>
+        </section>
+      </div>
+      <footer>
+        <span>L-Town · Historical sensor replay</span
+        ><a href="https://doi.org/10.5281/zenodo.4017659"
+          >BattLeDIM dataset ↗</a
+        >
+      </footer>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
